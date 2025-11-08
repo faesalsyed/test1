@@ -1,16 +1,26 @@
 import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import MapView from "@/components/MapView";
 import ETAPopup from "@/components/ETAPopup";
 import BusListPanel from "@/components/BusListPanel";
+import type { Bus, ETAResponse } from "@shared/schema";
 
 export default function MapPage() {
   const [selectedBus, setSelectedBus] = useState<string | null>(null);
+  const [selectedStop] = useState("STOP-001"); // Default stop for ETA
   
-  const buses = [
-    { id: 'BUS-001', lat: 37.7749, lon: -122.4194, speed: 25, lastUpdate: Date.now() },
-    { id: 'BUS-002', lat: 37.7849, lon: -122.4094, speed: 30, lastUpdate: Date.now() - 30000 },
-    { id: 'BUS-003', lat: 37.7649, lon: -122.4294, speed: 20, lastUpdate: Date.now() - 60000 },
-  ];
+  // Fetch buses from API
+  const { data: buses = [] } = useQuery<Bus[]>({
+    queryKey: ['/api/buses'],
+    refetchInterval: 5000, // Refresh every 5 seconds
+  });
+
+  // Fetch ETA for selected bus
+  const { data: etaData } = useQuery<ETAResponse>({
+    queryKey: [`/api/eta?bus_id=${selectedBus}&stop_id=${selectedStop}`],
+    enabled: !!selectedBus,
+    refetchInterval: 10000, // Refresh every 10 seconds
+  });
 
   const selectedBusData = buses.find(b => b.id === selectedBus);
 
@@ -18,17 +28,22 @@ export default function MapPage() {
     <div className="flex h-[calc(100vh-4rem)]">
       <div className="flex-1 relative">
         <MapView 
-          buses={buses}
+          buses={buses.map(bus => ({
+            id: bus.id,
+            lat: bus.lastLat,
+            lon: bus.lastLon,
+            speed: bus.lastSpeed,
+          }))}
           onBusClick={(id) => setSelectedBus(id)}
         />
         
-        {selectedBusData && (
+        {selectedBusData && etaData && (
           <div className="absolute top-4 left-1/2 -translate-x-1/2 z-10">
             <ETAPopup
               busId={selectedBusData.id}
-              etaMinutes={Math.floor(Math.random() * 15) + 5}
-              confidence={0.85 + Math.random() * 0.1}
-              model="py"
+              etaMinutes={etaData.eta_minutes}
+              confidence={etaData.confidence}
+              model={etaData.model}
               stopName="Market St & 5th Ave"
             />
           </div>
@@ -37,7 +52,13 @@ export default function MapPage() {
 
       <div className="w-80 p-4 border-l bg-card overflow-y-auto">
         <BusListPanel
-          buses={buses}
+          buses={buses.map(bus => ({
+            id: bus.id,
+            lat: bus.lastLat,
+            lon: bus.lastLon,
+            speed: bus.lastSpeed,
+            lastUpdate: bus.lastTs,
+          }))}
           selectedBusId={selectedBus || undefined}
           onBusSelect={setSelectedBus}
         />
