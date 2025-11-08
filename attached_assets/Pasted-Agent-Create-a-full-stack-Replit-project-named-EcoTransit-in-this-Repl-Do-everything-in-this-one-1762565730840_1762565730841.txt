@@ -1,0 +1,91 @@
+Agent: Create a full-stack Replit project named "EcoTransit" in this Repl. Do everything in this one session, run tests, and fix failures automatically. Do not ask clarifying questions. Prioritize a working demo over extra polish. If a dependency or design choice is ambiguous, choose the simplest, most reliable option.
+
+REQUIREMENTS (implement exactly):
+
+1) Project layout (mono-repo)
+ - /frontend -> Next.js app (pages: /, /map, /admin, /driver)
+ - /backend -> Node.js + Express API (server/index.js)
+ - /ai -> Python FastAPI microservice (predict ETA + eco-route); include JS fallback in /backend/ai_fallback.js
+ - /data -> include sample CSVs: bus_routes.csv (lat,lon,ts,speed), stops.csv
+ - /scripts -> migrate.js, seed.js, start_all.sh
+ - .replit file that runs `npm run start` for production; dev uses `npm run dev` from project root
+
+2) Frontend
+ - Next.js with a map page (/map) showing live buses (Google Maps API placeholders, use static API KEY env var if present)
+ - Passenger UI: click bus marker → shows ETA (calls GET /api/eta?bus_id=)
+ - Admin UI (/admin): live map, list of buses, total_co2_saved counter, experiments history table
+ - Driver UI (/driver): local driver simulator page with Start/Stop buttons to stream GPS to server via WebSocket
+
+3) Backend API (Express)
+ - WebSocket endpoint /ws/driver to accept simulated driver GPS events `{bus_id, lat, lon, speed, ts}`
+ - REST endpoints:
+    GET /api/buses -> current positions
+    GET /api/eta?bus_id=&stop_id= -> returns `{eta_minutes, confidence, model: "py"|"fallback"}`
+    POST /api/suggest-route -> body `{bus_id, current_route}` -> returns `{alt_route, est_fuel_saved_liters, est_co2_kg}`
+    POST /api/simulate -> body `{bus_id, action}` -> runs deterministic simulator (JS) and returns simulation result
+    POST /api/approve -> persist experiment
+    POST /api/seed-dataset -> seeds sample CSV into DB/in-memory for dev
+    GET /api/health -> `{ok:true}`
+
+4) AI microservice (Python FastAPI)
+ - Implement a minimal ETA prediction endpoint that accepts `{bus_id, recent_points[]}` and returns a 24-minute horizon ETA value.
+ - If Python environment or deps fail to install, ensure /backend/ai_fallback.js provides a deterministic moving-average ETA and route heuristic.
+ - Keep model simple and explain constants in code comments (no heavy ML training).
+
+5) Database & persistence
+ - Provide SQL migration file migrate.sql that creates tables:
+    - buses(id, last_lat, last_lon, last_ts)
+    - experiments(id, created_at, bus_id, suggestion_json, simulation_json, approved_by)
+ - Implement /scripts/migrate.js to run migrations against Replit Managed SQL or SQLite fallback.
+ - Implement /scripts/seed.js to load /data CSVs into DB or in-memory store.
+
+6) Driver simulator
+ - In /frontend/driver include a simulator that replays /data/bus_routes.csv via WebSocket to backend with adjustable speed slider and loop control.
+
+7) Simulation math & constants (explicit)
+ - fuel_rate_l_per_km = 0.3 (default)
+ - CO2_PER_LITER_DIESEL = 2.68 (kg CO2 per liter)
+ - Est fuel saved formula example: `saved_liters = distance_delta_km * fuel_rate_l_per_km * route_efficiency_factor`
+ - Include these constants in code and UI tooltip.
+
+8) Mock Agent & Agent integration
+ - Create /backend/mock_agent.js endpoint `POST /api/run-agent` that returns deterministic suggestions for a given bus and forecast (3 suggestions with expected_savings and confidence). Use this during development to avoid AI credits.
+ - Add /agent-prompts/main_prompt.txt containing the exact main prompt used to scaffold the project.
+ - Add a short README section with instructions on how to replace the mock endpoint with a real Replit Agent 3 call for the final demo (include the exact minimal Agent call pattern).
+
+9) Tests
+ - Add Jest tests (or similar) covering:
+    - forecast fallback output shape
+    - simulator math (known input -> expected saved_liters and co2_kg)
+    - express endpoints basic responses (/api/health, /api/buses, /api/simulate)
+ - Add `npm test` script that runs tests and exits with non-zero on failure.
+
+10) Scripts & commands
+ - package.json scripts at root:
+    "dev": "concurrently \"npm:dev:frontend\" \"npm:dev:backend\" \"python -m uvicorn ai.main:app --port 8001\"",
+    "dev:frontend": "cd frontend && next dev",
+    "dev:backend": "cd backend && nodemon server/index.js",
+    "start": "node backend/server/index.js",
+    "migrate": "node scripts/migrate.js",
+    "seed": "node scripts/seed.js",
+    "test": "jest"
+ - Provide start_all.sh to run everything locally.
+
+11) Deployment & README
+ - README must include one-line setup: set DATABASE_URL in Secrets, run `npm install`, `npm run migrate`, `npm run seed`, `npm run dev`
+ - Provide exact one-line publish instruction for Replit Deploy UI.
+ - Provide a short demo checklist (start driver sim, open /map, click a bus, simulate, approve).
+
+12) Resilience & fallbacks
+ - If Python dependency installation fails inside Replit, the service must fall back to JS fallback without breaking endpoints.
+ - All DB operations must have a fallback to in-memory store if DB unavailable; UI should show a "running in fallback mode" banner.
+
+13) Final actions for this agent session
+ - Run `npm install` where appropriate and run tests (`npm test`). If any test fails, fix the code automatically until tests pass. If a flakey external install error occurs, implement the fallback and ensure tests pass.
+ - After tests are green, print at the end (plain text):
+    1) "ALL TESTS PASSED"
+    2) Commands to run the app locally and how to seed data
+    3) File locations of important artifacts: frontend map page, backend server, ai module, migrate/seed scripts, mock agent
+    4) Short note: "To run real Replit Agent 3 for live suggestions, replace /api/run-agent mock with Agent call and ensure you have credits. See /agent-prompts/main_prompt.txt"
+
+End of instructions. Create simple, readable code with comments and minimal external dependencies. Proceed now and complete the scaffold in this single run.
